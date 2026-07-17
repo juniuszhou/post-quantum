@@ -1,4 +1,4 @@
-# post-quatum
+# post-quantum
 
 > **Post-quantum encryption & signature — learn, implement, migrate.**
 

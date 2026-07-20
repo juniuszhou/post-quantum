@@ -1,0 +1,11 @@
+[package]
+name = "post-quatum"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+k256 = { version = "0.13", features = ["ecdsa", "ecdsa-core"] }
+rand = "0.8"
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+blst = "0.3"
+ndarray = "0.16"

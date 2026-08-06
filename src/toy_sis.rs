@@ -157,6 +157,8 @@ fn random_matrix(rows: usize, cols: usize, q: i64) -> Array2<i64> {
 // Key types — all entries are SIGNED small integers (NOT reduced mod q)
 // ---------------------------------------------------------------------------
 
+/// secp256k1 private key with 256 bits, 32 bytes. the SIS should be much safer.
+
 /// Secret key for SIS: a SHORT vector s ∈ {-1, 0, 1}^m satisfying A·s ≡ t.
 ///
 /// The shortness of s is the "trapdoor": it lets the signer compute
@@ -241,6 +243,8 @@ pub fn sis_decrypt(params: &SisParams, sk: &SisSecretKey, ct: &SisCiphertext) ->
 // Signature  (exact, no noise — Fiat–Shamir transform)
 // ---------------------------------------------------------------------------
 
+/// It is a simple hash function, not a secure hash function.
+/// Should be replaced with a secure hash function like SHA-256.
 /// Deterministic hash from (u, message) → {-1, 0, 1}.
 fn hash_challenge(u: &Array1<i64>, message: &[u8]) -> i64 {
     let mut h: u64 = 0;
@@ -291,10 +295,13 @@ pub fn sis_sign(
 ) -> SisSignature {
     let bound = response_bound(params);
     loop {
+        // need a random vector each time, should be small enough to fit in the bound
         let y = gaussian_vector(params.m, params.sigma);
+        // commitment u = A·y
         let u = (pk.a.dot(&y)).mapv(|x| x.rem_euclid(params.q));
         let c = hash_challenge(&u, message);
         // z = y + c·s   (entries stay small — no mod q needed)
+        // secrect key is included in the z
         let z = &y + c * &sk.s;
         // Rejection sampling: if any entry of z is too large, restart.
         // This bounds the signature size and prevents statistical leakage.
@@ -515,6 +522,7 @@ mod tests {
         let (sk, pk) = sis_keygen(&params);
         let msg = b"Hello, SIS!";
         let sig = sis_sign(&params, &sk, &pk, msg);
+        println!("sig: u len {:?}, z len {:?}", sig.u.len(), sig.z.len());
         assert!(sis_verify(&params, &pk, msg, &sig));
     }
 
@@ -601,7 +609,7 @@ mod tests {
     fn test_sis_sign_many_trials() {
         let params = SisParams::default();
         let (sk, pk) = sis_keygen(&params);
-        for i in 0..50 {
+        for i in 0..500 {
             let msg = format!("trial {}", i);
             let sig = sis_sign(&params, &sk, &pk, msg.as_bytes());
             assert!(

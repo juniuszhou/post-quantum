@@ -158,8 +158,14 @@ pub struct Ciphertext {
 /// - `sk`: random vector of dimension `params.n`
 /// - `pk`: random matrix `A` and `t = A·sk + e` (element-wise) modulo `params.q`
 pub fn keygen(params: &LweParams) -> (SecretKey, PublicKey) {
+    // Generate a random secret key, each item is less than q
     let s = random_vector(params.n, params.q);
+    println!("s: {:?}", s);
+
+    // Generate a random matrix, each item is less than q
     let a = random_matrix(params.n, params.n, params.q);
+    println!("a: {:?}", a);
+
     // t = A · s + e  (mod q) — each equation hides s behind a fresh noise term.
     // Without the noise e, an attacker could trivially solve for s via Gaussian elimination.
     let e = noise_vector(params.n, params.sigma);
@@ -177,9 +183,12 @@ pub fn keygen(params: &LweParams) -> (SecretKey, PublicKey) {
 pub fn encrypt(params: &LweParams, pk: &PublicKey, bit: u8) -> Ciphertext {
     assert!(bit == 0 || bit == 1, "bit must be 0 or 1");
 
+    // Generate a random small vector, each item is 0 or 1
     let r = small_binary_vector(params.n);
     // u = A^T · r — note: ndarray's dot on (n,n) × (n,) gives A·r, so for A^T·r
     // we use `reversed_axes` to transpose before the multiplication.
+
+    // we need to transpose the matrix before the multiplication according to the definition of LWE protocol
     let u = (pk.a.t().dot(&r)).mapv(|x| x.rem_euclid(params.q));
     // v = ⟨t, r⟩ + bit * ⌊q/2⌋ + e'
     let e_prime = sample_gaussian(params.sigma);

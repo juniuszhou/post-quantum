@@ -1,5 +1,9 @@
+use k256::ecdsa::hazmat;
 use k256::ecdsa::signature::{Signer, Verifier};
 use k256::ecdsa::{Signature, SigningKey, VerifyingKey};
+use k256::elliptic_curve::ops::Reduce;
+use k256::{FieldBytes, NonZeroScalar, Scalar, Secp256k1, U256};
+use sha2::{Digest, Sha256};
 
 #[test]
 fn test_ecdsa() {
@@ -25,6 +29,7 @@ fn test_ecdsa() {
     - k 保密：若 k 泄露，任何人都能从 s = k⁻¹(e + r·d) 解出私钥 d。
     - k 不可复用：两个不同消息用同一 k，同样能解出私钥（索尼 PS3 私钥即因此泄露）。
     - 随机性要求高：现代实现会用 RFC 6979 确定性 k（由私钥 + 消息哈希派生），避免 RNG 弱点。
+
     4. 验证端（验签）
     1. 计算 e = H(message)
     2. w = s⁻¹ mod n
@@ -37,4 +42,74 @@ fn test_ecdsa() {
     let verified = public_key.verify(message, &signature).is_ok();
 
     assert!(verified);
+}
+
+#[test]
+fn test_recover_private_key_from_duplicated_r() {
+    /*
+    If the random number k is the same for two different messages, the signature will be the same.
+    This means that the attacker can recover the private key from the duplicated signature.
+    The test is to simulate this scenario and recover the private key.
+
+    ECDSA signature:  s = k⁻¹(z + r·d) mod n
+        k = nonce (must be secret & never reused)
+        z = SHA-256(message) mod n
+        r = x-coordinate of k·G
+        d = private key
+
+    If the same k (hence same r) is used for two messages z1, z2:
+        k·s1 = z1 + r·d
+        k·s2 = z2 + r·d
+    Subtract the two equations to eliminate d:
+        k(s1 - s2) = z1 - z2   ⇒   k = (z1 - z2)·(s1 - s2)⁻¹
+    Then plug k back in to recover the private key:
+        d = (k·s1 - z1)·r⁻¹
+    */
+    let mut rng = rand::thread_rng();
+    // private key is a random number
+    let private_key = SigningKey::random(&mut rng);
+    // public key is the point on the curve, from the private key by multiplying the generator point
+    let public_key = VerifyingKey::from(&private_key);
+
+    let msg1 = b"Hello, world!";
+    let msg2 = b"Hello, world! (again)";
+
+    // message hashes reduced into the scalar field (what ECDSA calls z)
+    let h1: FieldBytes = Sha256::digest(msg1);
+    let h2: FieldBytes = Sha256::digest(msg2);
+    let z1 = Scalar::reduce(U256::from_be_slice(&h1));
+    let z2 = Scalar::reduce(U256::from_be_slice(&h2));
+
+    // BUG: the same nonce k is reused for two different messages.
+    let k = *NonZeroScalar::random(&mut rng);
+
+    // d is the private key as a scalar
+    let d = private_key.as_nonzero_scalar();
+
+    // sign both messages with the same k -> identical r
+    let (sig1, _) = hazmat::sign_prehashed::<Secp256k1, Scalar>(d, k, &h1).unwrap();
+    let (sig2, _) = hazmat::sign_prehashed::<Secp256k1, Scalar>(d, k, &h2).unwrap();
+
+    // the duplicated r is exactly what leaks the key
+    let (r1, s1_nz) = sig1.split_scalars();
+    let (r2, s2_nz) = sig2.split_scalars();
+    assert_eq!(*r1, *r2, "same k must yield the same r");
+    let r: Scalar = *r1;
+    let s1: Scalar = *s1_nz;
+    let s2: Scalar = *s2_nz;
+
+    // 1. recover the nonce: k = (z1 - z2)·(s1 - s2)⁻¹ mod n
+    let recovered_k = (z1 - z2) * (s1 - s2).invert().unwrap();
+    assert_eq!(recovered_k, k);
+
+    // 2. recover the private key: d = (k·s1 - z1)·r⁻¹ mod n
+    let recovered_d = (recovered_k * s1 - z1) * r.invert().unwrap();
+    assert_eq!(recovered_d.to_bytes(), private_key.to_bytes());
+
+    // the recovered key is a fully functional signing key
+    let recovered_key = SigningKey::from_bytes(&recovered_d.to_bytes()).unwrap();
+    assert_eq!(recovered_key.to_bytes(), private_key.to_bytes());
+
+    let signature: Signature = recovered_key.sign(msg1);
+    assert!(public_key.verify(msg1, &signature).is_ok());
 }

@@ -213,10 +213,7 @@ pub fn ml_kem_keygen(params: &MlKemParams) -> (MlKemSecretKey, MlKemPublicKey) {
 ///
 /// The ciphertext `(u, v)` can be sent over an insecure channel.
 /// The shared secret is the random bit `m`.
-pub fn ml_kem_encaps(
-    params: &MlKemParams,
-    pk: &MlKemPublicKey,
-) -> (MlKemCiphertext, SharedSecret) {
+pub fn ml_kem_encaps(params: &MlKemParams, pk: &MlKemPublicKey) -> (MlKemCiphertext, SharedSecret) {
     // The shared secret is a single random bit.
     let m_bit: u8 = rand::thread_rng().gen_range(0..2);
 
@@ -322,9 +319,7 @@ pub fn compare_with_ml_kem_standard(params: &MlKemParams) {
         );
     }
     println!();
-    println!(
-        "NOTE: Real ML-KEM uses Module-LWE over R_q = Z_q[x]/(x^256+1) with q = 3329."
-    );
+    println!("NOTE: Real ML-KEM uses Module-LWE over R_q = Z_q[x]/(x^256+1) with q = 3329.");
     println!(
         "      Toy ML-KEM uses plain LWE with n = {}, q = {}.",
         params.n, params.q
@@ -398,11 +393,7 @@ mod tests {
             let (sk, pk) = ml_kem_keygen(&params);
             let (ct, ss_enc) = ml_kem_encaps(&params, &pk);
             let ss_dec = ml_kem_decaps(&params, &sk, &ct);
-            assert_eq!(
-                ss_enc, ss_dec,
-                "roundtrip failed on trial {}",
-                i
-            );
+            assert_eq!(ss_enc, ss_dec, "roundtrip failed on trial {}", i);
         }
     }
 

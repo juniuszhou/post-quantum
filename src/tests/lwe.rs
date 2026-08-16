@@ -1,4 +1,4 @@
-use post_quatum::toy_lwe::{compare_with_kyber, decrypt, encrypt, keygen, sign, verify, LweParams};
+use post_quatum::toy_lwe::{LweParams, compare_with_kyber, decrypt, encrypt, keygen, sign, verify};
 
 /// Integration test: encrypt a bit, decrypt it, verify correctness.
 #[test]

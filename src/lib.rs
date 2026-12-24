@@ -1,3 +1,8 @@
+pub mod dsa;
+pub mod falcon;
+pub mod frodo;
+pub mod ml_dsa;
+pub mod ml_kem;
 pub mod ntt;
 pub mod toy_lwe;
 pub mod toy_ml_dsa;
